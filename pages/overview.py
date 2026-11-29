@@ -18,18 +18,6 @@ def render() -> None:
         Đo bằng **ARI so với nhóm thật** trên bộ mô phỏng 5 nhóm, và silhouette đo lại trên không gian gốc để so sánh công bằng.
         """
     )
-    with st.expander("Giới hạn cần biết khi đọc kết quả", expanded=False):
-        st.markdown(
-            """
-            - **t-SNE chỉ để quan sát.** Khoảng cách giữa các cụm và kích thước cụm trên bản đồ không có nghĩa định lượng;
-              kết quả phụ thuộc perplexity và seed. t-SNE không có phép chiếu cố định cho điểm mới.
-            - **File gốc 100.000 dòng là dữ liệu ngẫu nhiên độc lập** (Hopkins ≈ 0,50 trên bộ RFM): không có cụm thật.
-              Silhouette trong không gian 2D vẫn cao trên dữ liệu như vậy, nên không dùng nó làm bằng chứng.
-            - **Bộ mô phỏng 5 nhóm** có cụm thật; kết quả giảm chiều có lợi hay không phụ thuộc vào số chiều nhiễu
-              và thuật toán, không phải lúc nào t-SNE cũng thắng.
-            """
-        )
-
     st.markdown(
         """
         Hệ thống được thiết kế thành **hai luồng xử lý tách biệt** nhằm giải quyết đồng thời bài toán
