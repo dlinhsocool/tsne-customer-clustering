@@ -31,8 +31,16 @@ def _sample_benchmark_data(sample_n: int, seed: int) -> tuple[np.ndarray, pd.Dat
     return Xs, df_clean
 
 
-def _build_representations(X_bench: np.ndarray, seed: int, pca_dim, umap_dim: int, tsne_perp: float, tsne_iter: int,
-                           warn: bool = True) -> dict[str, dict]:
+def _build_representations(
+    X_bench: np.ndarray,
+    seed: int,
+    pca_dim,
+    umap_dim: int,
+    tsne_perp: float,
+    tsne_iter: int,
+    warn: bool = True,
+    tsne_result: dict | None = None,
+) -> dict[str, dict]:
     """Tạo 4 không gian (original, PCA, UMAP, t-SNE 2D) từ cùng một mẫu."""
     reps: dict[str, dict] = {
         "original": {"X": X_bench, "reduction_runtime": 0.0, "n_components": X_bench.shape[1]},
@@ -54,10 +62,18 @@ def _build_representations(X_bench: np.ndarray, seed: int, pca_dim, umap_dim: in
     except Exception as exc:  # noqa: BLE001
         if warn:
             st.warning(f"Bỏ qua UMAP do lỗi: {exc}")
-    tsne_res = interface.run_tsne(
-        X_bench, n_components=2, perplexity=float(tsne_perp),
-        learning_rate=TSNE_DEFAULTS["learning_rate"], n_iter=int(tsne_iter), random_state=seed,
-    )
+    # t-SNE luôn là 2D ở cả hai chế độ nên có thể tái sử dụng cùng embedding.
+    # Điều này tránh chạy t-SNE hai lần trong một lượt Benchmark.
+    tsne_res = tsne_result
+    if tsne_res is None:
+        tsne_res = interface.run_tsne(
+            X_bench,
+            n_components=2,
+            perplexity=float(tsne_perp),
+            learning_rate=TSNE_DEFAULTS["learning_rate"],
+            n_iter=int(tsne_iter),
+            random_state=seed,
+        )
     reps["tsne"] = {
         "X": tsne_res["embedding"], "reduction_runtime": tsne_res["runtime_seconds"],
         "n_components": 2, "raw_result": tsne_res,
@@ -104,9 +120,10 @@ def render() -> None:
             value=default_sample,
             step=100,
         )
-        dim_mode = c2.radio(
-            "Chế độ số chiều giảm chiều",
-            ["Tiêu chuẩn (PCA 95%, UMAP 5D, t-SNE 2D)", "Ép đồng đều 2D (PCA 2D, UMAP 2D, t-SNE 2D)"],
+        c2.markdown("**Chế độ đánh giá**")
+        c2.info(
+            "Một lần chạy sẽ tự động đánh giá cả hai chế độ: "
+            "Tiêu chuẩn và Ép đồng đều 2D. Tab B và Tab C luôn dùng chế độ tiêu chuẩn."
         )
         k_clusters = c3.slider("Số cụm K (cho K-Means & GMM)", 2, 10, DEFAULT_PARAMS["kmeans"]["n_clusters"])
 
@@ -139,81 +156,174 @@ def render() -> None:
             index=default_ref_idx,
         )
 
-    if st.button("Chạy toàn bộ Benchmark (4 không gian × 3 thuật toán)", type="primary"):
+    if st.button("Chạy cả hai chế độ Benchmark", type="primary"):
+        # Xóa kết quả Benchmark cũ trước khi chạy lượt mới.
         interface.reset_from("benchmark")
+
         X_bench, df_bench = _sample_benchmark_data(int(bench_n), seed)
         labels_true = None if ref_col == "Không có" else df_bench[ref_col].to_numpy()
 
-        force_2d = dim_mode.startswith("Ép đồng đều 2D")
-        pca_dim = 2 if force_2d else PCA_DEFAULT_VARIANCE
-        umap_dim = 2 if force_2d else min(UMAP_DEFAULTS["n_components"], X_bench.shape[1] - 1)
+        if X_bench.ndim != 2 or X_bench.shape[1] < 2:
+            st.error("Benchmark cần ít nhất 2 đặc trưng sau tiền xử lý.")
+            return
+        if len(X_bench) < 50:
+            st.error("Benchmark cần ít nhất 50 mẫu để chạy các chỉ số hiện tại.")
+            return
 
-        with st.spinner("1-3/4 Đang chạy PCA, UMAP, t-SNE..."):
-            reps = _build_representations(X_bench, seed, pca_dim, umap_dim, tsne_perp, tsne_iter)
+        # -------------------------------------------------------------
+        # Chế độ tiêu chuẩn:
+        # PCA giữ 95% phương sai, UMAP tối đa 5D, t-SNE 2D.
+        # Đây là bộ biểu diễn duy nhất được dùng cho Tab B và Tab C.
+        # -------------------------------------------------------------
+        pca_dim_standard = PCA_DEFAULT_VARIANCE
+        umap_dim_standard = min(
+            UMAP_DEFAULTS["n_components"],
+            max(2, X_bench.shape[1] - 1),
+        )
 
-        with st.spinner("4/4 Đang đánh giá chất lượng giảm chiều & chạy 12 mô hình phân cụm..."):
-            precomputed_dr = {
-                m: {"embedding": reps[m]["X"], "runtime_seconds": reps[m]["reduction_runtime"]}
-                for m in ("pca", "umap", "tsne")
-                if m in reps
-            }
-            dr_table = interface.compare_dimensionality_reduction_method(
+        # -------------------------------------------------------------
+        # Chế độ ép đồng đều 2D:
+        # PCA 2D, UMAP 2D, t-SNE 2D.
+        # Chỉ dùng cho bảng/biểu đồ đánh giá ở Tab A.
+        # -------------------------------------------------------------
+        pca_dim_2d = 2
+        umap_dim_2d = 2
+
+        with st.spinner("Đang chạy chế độ tiêu chuẩn (PCA, UMAP, t-SNE)..."):
+            reps_standard = _build_representations(
                 X_bench,
-                n_components=2,
-                n_neighbors=10,
-                random_states=(seed, seed + 1, seed + 2) if run_stability else (seed,),
-                tsne_params={"perplexity": float(tsne_perp), "max_iter": int(tsne_iter)},
-                sample_size=len(X_bench),
-                random_state=seed,
-                compute_stability=run_stability,
-                precomputed=precomputed_dr,
+                seed,
+                pca_dim_standard,
+                umap_dim_standard,
+                tsne_perp,
+                int(tsne_iter),
             )
 
-            clust_params = {
-                "kmeans": {"n_clusters": int(k_clusters)},
-                "gmm": {"n_components": int(k_clusters)},
-                "dbscan": {"eps": None, "min_samples": 5},
+        with st.spinner("Đang chạy chế độ ép đồng đều 2D (PCA 2D, UMAP 2D)..."):
+            reps_2d = _build_representations(
+                X_bench,
+                seed,
+                pca_dim_2d,
+                umap_dim_2d,
+                tsne_perp,
+                int(tsne_iter),
+                warn=False,
+                # t-SNE đã là 2D trong chế độ tiêu chuẩn, dùng lại đúng embedding đó.
+                tsne_result=reps_standard["tsne"]["raw_result"],
+            )
+
+        # -------------------------------------------------------------
+        # Đánh giá giảm chiều riêng cho từng chế độ.
+        # -------------------------------------------------------------
+        def _make_precomputed(representations: dict[str, dict]) -> dict[str, dict]:
+            return {
+                method: {
+                    "embedding": representations[method]["X"],
+                    "runtime_seconds": representations[method]["reduction_runtime"],
+                }
+                for method in ("pca", "umap", "tsne")
+                if method in representations
             }
+
+        stability_seeds = (
+            (seed, seed + 1, seed + 2) if run_stability else (seed,)
+        )
+        common_eval_kwargs = {
+            "n_components": 2,
+            "n_neighbors": 10,
+            "random_states": stability_seeds,
+            "tsne_params": {
+                "perplexity": float(tsne_perp),
+                "max_iter": int(tsne_iter),
+            },
+            "sample_size": len(X_bench),
+            "random_state": seed,
+            "compute_stability": run_stability,
+        }
+
+        with st.spinner("Đang đánh giá chất lượng giảm chiều ở cả hai chế độ..."):
+            dr_table_standard = interface.compare_dimensionality_reduction_method(
+                X_bench,
+                precomputed=_make_precomputed(reps_standard),
+                **common_eval_kwargs,
+            )
+            dr_table_2d = interface.compare_dimensionality_reduction_method(
+                X_bench,
+                precomputed=_make_precomputed(reps_2d),
+                **common_eval_kwargs,
+            )
+
+        # -------------------------------------------------------------
+        # Clustering chỉ chạy trên bộ biểu diễn TIÊU CHUẨN.
+        # Tuyệt đối không truyền reps_2d vào Tab B / Tab C.
+        # -------------------------------------------------------------
+        clust_params = {
+            "kmeans": {"n_clusters": int(k_clusters)},
+            "gmm": {"n_components": int(k_clusters)},
+            "dbscan": {"eps": None, "min_samples": 5},
+        }
+
+        with st.spinner("Đang chạy Clustering Benchmark trên chế độ tiêu chuẩn (4 không gian × 3 thuật toán)..."):
             bench_out = interface.benchmark_clustering_spaces(
-                reps,
+                reps_standard,
                 clustering_params=clust_params,
                 X_original=X_bench,
                 labels_true=labels_true,
                 random_state=seed,
             )
 
+        # Các lần lặp bổ sung của Tab B cũng luôn sử dụng chế độ tiêu chuẩn.
         repeat_tables = [bench_out["table"]]
         if n_repeats > 1:
             for extra in range(1, int(n_repeats)):
-                with st.spinner(f"Lặp lại thí nghiệm với seed {seed + extra} ({extra + 1}/{n_repeats})..."):
+                repeat_seed = seed + extra
+                with st.spinner(
+                    f"Lặp Clustering Benchmark với seed {repeat_seed} "
+                    f"({extra + 1}/{n_repeats})..."
+                ):
                     reps_i = _build_representations(
-                        X_bench, seed + extra, pca_dim, umap_dim, tsne_perp, tsne_iter, warn=False
+                        X_bench,
+                        repeat_seed,
+                        pca_dim_standard,
+                        umap_dim_standard,
+                        tsne_perp,
+                        int(tsne_iter),
+                        warn=False,
                     )
                     out_i = interface.benchmark_clustering_spaces(
                         reps_i,
                         clustering_params=clust_params,
                         X_original=X_bench,
                         labels_true=labels_true,
-                        random_state=seed + extra,
+                        random_state=repeat_seed,
                     )
                     repeat_tables.append(out_i["table"])
-        interface.put(SK.BENCHMARK_REPEATS, repeat_tables)
 
+        # Lưu riêng hai chế độ để Tab A không ảnh hưởng Tab B / Tab C.
         interface.put(SK.BENCHMARK_SAMPLE, {"X": X_bench, "df": df_bench})
-        interface.put(SK.BENCHMARK_REPRESENTATIONS, reps)
-        interface.put(SK.BENCHMARK_REDUCTION_TABLE, dr_table)
+        interface.put(SK.BENCHMARK_REPRESENTATIONS, reps_standard)
+        interface.put(SK.BENCHMARK_REDUCTION_TABLE, dr_table_standard)
+        interface.put(SK.BENCHMARK_REPRESENTATIONS_2D, reps_2d)
+        interface.put(SK.BENCHMARK_REDUCTION_TABLE_2D, dr_table_2d)
         interface.put(SK.BENCHMARK_CLUSTER_TABLE, bench_out["table"])
         interface.put(SK.BENCHMARK_CLUSTER_RESULTS, bench_out["results"])
+        interface.put(SK.BENCHMARK_REPEATS, repeat_tables)
 
-    dr_table = interface.get(SK.BENCHMARK_REDUCTION_TABLE)
+    dr_table_standard = interface.get(SK.BENCHMARK_REDUCTION_TABLE)
+    dr_table_2d = interface.get(SK.BENCHMARK_REDUCTION_TABLE_2D)
     bench_table = interface.get(SK.BENCHMARK_CLUSTER_TABLE)
+
+    # Tab B và Tab C luôn dùng representations tiêu chuẩn.
     reps = interface.get(SK.BENCHMARK_REPRESENTATIONS, {})
+    # reps_2d chỉ dành cho Tab A.
+    reps_2d = interface.get(SK.BENCHMARK_REPRESENTATIONS_2D, {})
+
     bench_results = interface.get(SK.BENCHMARK_CLUSTER_RESULTS, {})
     bench_sample = interface.get(SK.BENCHMARK_SAMPLE)
     repeat_tables = interface.get(SK.BENCHMARK_REPEATS) or []
 
-    if dr_table is None or bench_table is None:
-        st.info("Bấm nút **Chạy toàn bộ Benchmark** ở trên để thực hiện thí nghiệm.")
+    if dr_table_standard is None or dr_table_2d is None or bench_table is None:
+        st.info("Bấm nút **Chạy cả hai chế độ Benchmark** ở trên để thực hiện thí nghiệm.")
         return
 
     tab_a, tab_b, tab_c = st.tabs([
@@ -223,53 +333,100 @@ def render() -> None:
     ])
 
     # -----------------------------------------------------------------------
-    # TAB A: DIMENSIONALITY REDUCTION
+    # TAB A: DIMENSIONALITY REDUCTION - HIỂN THỊ CẢ HAI CHẾ ĐỘ
     # -----------------------------------------------------------------------
     with tab_a:
-        st.subheader("Bảng đánh giá chất lượng bảo toàn cấu trúc không gian")
-        show_dr = dr_table.copy()
-        show_dr["method"] = show_dr["method"].map(FEATURE_SPACES).fillna(show_dr["method"])
-        show_dr = show_dr.rename(columns={
-            "method": "Phương pháp",
-            "n_components": "Số chiều",
-            "runtime_seconds": "Thời gian (s)",
-            "trustworthiness": "Trustworthiness",
-            "continuity": "Continuity",
-            "knn_preservation": "k-NN Preservation",
-            "spearman_rank_correlation": "Spearman",
-            "stability_score": "Stability",
-            "note": "Ghi chú",
-        })
-        num_dr = ["Thời gian (s)", "Trustworthiness", "Continuity", "k-NN Preservation", "Spearman", "Stability"]
-        for c in num_dr:
-            show_dr[c] = pd.to_numeric(show_dr[c], errors="coerce")
-        st.dataframe(
-            show_dr.drop(columns=["n_samples", "n_neighbors"], errors="ignore").style.format(
-                {c: "{:.3f}" for c in num_dr}, na_rep="N/A"
-            ),
-            hide_index=True,
+        st.subheader("A.1 — Đánh giá theo cấu hình tiêu chuẩn")
+        st.caption(
+            "PCA giữ 95% phương sai, UMAP tối đa 5 chiều và t-SNE 2 chiều. "
+            "Đây là chế độ tiêu chuẩn được dùng cho Tab B và Tab C."
+        )
+
+        def _display_reduction_table(table: pd.DataFrame) -> None:
+            show_dr = table.copy()
+            show_dr["method"] = show_dr["method"].map(FEATURE_SPACES).fillna(show_dr["method"])
+            show_dr = show_dr.rename(columns={
+                "method": "Phương pháp",
+                "n_components": "Số chiều",
+                "runtime_seconds": "Thời gian (s)",
+                "trustworthiness": "Trustworthiness",
+                "continuity": "Continuity",
+                "knn_preservation": "k-NN Preservation",
+                "spearman_rank_correlation": "Spearman",
+                "stability_score": "Stability",
+                "note": "Ghi chú",
+            })
+            numeric_columns = [
+                "Thời gian (s)", "Trustworthiness", "Continuity",
+                "k-NN Preservation", "Spearman", "Stability",
+            ]
+            for column in numeric_columns:
+                if column in show_dr.columns:
+                    show_dr[column] = pd.to_numeric(show_dr[column], errors="coerce")
+
+            st.dataframe(
+                show_dr.drop(columns=["n_samples", "n_neighbors"], errors="ignore").style.format(
+                    {column: "{:.3f}" for column in numeric_columns if column in show_dr.columns},
+                    na_rep="N/A",
+                ),
+                hide_index=True,
+                width="stretch",
+            )
+
+        _display_reduction_table(dr_table_standard)
+
+        standard_embeddings_2d = {
+            method: reps[method]["X"]
+            for method in ("pca", "umap", "tsne")
+            if method in reps and np.asarray(reps[method]["X"]).ndim == 2
+            and np.asarray(reps[method]["X"]).shape[1] >= 2
+        }
+        ref_labels = bench_results.get("original", {}).get("kmeans", {}).get("labels")
+        st.plotly_chart(
+            viz.plot_reduction_comparison(standard_embeddings_2d, labels=ref_labels),
             width="stretch",
         )
 
-        # Vẽ song song 2D của PCA, UMAP, t-SNE
-        emb_2d = {
-            m: reps[m]["X"]
-            for m in ("pca", "umap", "tsne")
-            if m in reps and np.asarray(reps[m]["X"]).shape[1] >= 2
-        }
-        ref_labels = bench_results.get("original", {}).get("kmeans", {}).get("labels")
-        st.plotly_chart(viz.plot_reduction_comparison(emb_2d, labels=ref_labels), width="stretch")
-
         if "pca" in reps and "raw_result" in reps["pca"]:
-            with st.expander("Chi tiết phương sai giải thích của PCA (Scree Plot)"):
+            with st.expander("Chi tiết phương sai giải thích của PCA tiêu chuẩn (Scree Plot)"):
                 var_df = interface.get_explained_variance(reps["pca"]["raw_result"])
-                st.plotly_chart(viz.plot_scree(var_df, target=PCA_DEFAULT_VARIANCE), width="stretch")
+                st.plotly_chart(
+                    viz.plot_scree(var_df, target=PCA_DEFAULT_VARIANCE),
+                    width="stretch",
+                )
+
+        st.divider()
+        st.subheader("A.2 — Đánh giá khi ép đồng đều về 2D")
+        st.caption(
+            "PCA, UMAP và t-SNE đều được đưa về 2 chiều. "
+            "Original vẫn giữ nguyên số chiều ban đầu và chỉ đóng vai trò không gian tham chiếu."
+        )
+        _display_reduction_table(dr_table_2d)
+
+        equal_2d_embeddings = {
+            method: reps_2d[method]["X"]
+            for method in ("pca", "umap", "tsne")
+            if method in reps_2d and np.asarray(reps_2d[method]["X"]).ndim == 2
+            and np.asarray(reps_2d[method]["X"]).shape[1] >= 2
+        }
+        st.plotly_chart(
+            viz.plot_reduction_comparison(equal_2d_embeddings, labels=ref_labels),
+            width="stretch",
+        )
+
+        if "pca" in reps_2d and "raw_result" in reps_2d["pca"]:
+            with st.expander("Chi tiết phương sai giải thích của PCA 2D"):
+                var_df_2d = interface.get_explained_variance(reps_2d["pca"]["raw_result"])
+                st.plotly_chart(
+                    viz.plot_scree(var_df_2d, target=None),
+                    width="stretch",
+                )
 
     # -----------------------------------------------------------------------
     # TAB B: CLUSTERING BENCHMARK (12 TRƯỜNG HỢP)
     # -----------------------------------------------------------------------
     with tab_b:
-        st.subheader("Bảng so sánh 12 cấu hình (4 không gian × 3 thuật toán)")
+        st.subheader("Bảng so sánh 12 cấu hình — chế độ tiêu chuẩn")
         st.caption(
             "**Cách đọc:** chỉ số chính là **ARI** (so với nhãn thật, nếu có) và **Silhouette / DB (Original)**: "
             "nhãn cụm của từng cấu hình được đo lại trên cùng một không gian gốc `X_scaled`, nên so sánh được giữa "
@@ -373,7 +530,7 @@ def render() -> None:
     # TAB C: VISUALIZATION TỪNG CẤU HÌNH
     # -----------------------------------------------------------------------
     with tab_c:
-        st.subheader("Trực quan hóa từng cấu hình trong Benchmark")
+        st.subheader("Trực quan hóa từng cấu hình — chế độ tiêu chuẩn")
         avail_spaces = list(bench_results.keys())
         sel_col1, sel_col2, sel_col3 = st.columns(3)
         sel_space = sel_col1.selectbox(

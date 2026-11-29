@@ -140,8 +140,15 @@ class SK:
 
     # Luồng Benchmark (tách biệt hoàn toàn khỏi luồng chính)
     BENCHMARK_SAMPLE = "benchmark_sample"
+
+    # Chế độ tiêu chuẩn: dùng cho Tab B và Tab C, đồng thời hiển thị ở Tab A.
     BENCHMARK_REPRESENTATIONS = "benchmark_representations"
     BENCHMARK_REDUCTION_TABLE = "benchmark_reduction_table"
+
+    # Chế độ ép đồng đều 2D: chỉ dùng để đánh giá và hiển thị ở Tab A.
+    BENCHMARK_REPRESENTATIONS_2D = "benchmark_representations_2d"
+    BENCHMARK_REDUCTION_TABLE_2D = "benchmark_reduction_table_2d"
+
     BENCHMARK_CLUSTER_TABLE = "benchmark_cluster_table"
     BENCHMARK_CLUSTER_RESULTS = "benchmark_cluster_results"
     BENCHMARK_REPEATS = "benchmark_repeat_tables"
