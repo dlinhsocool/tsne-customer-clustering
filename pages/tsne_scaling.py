@@ -25,11 +25,24 @@ def render() -> None:
     bm, sw = _csv("benchmark.csv"), _csv("param_sweep.csv")
     if bm is None:
         st.warning("Chưa có số liệu. Chạy `python run_tsne_scaling_experiment.py` rồi tải lại trang.")
+        _live_demo()
         return
 
     st.subheader("1. Thời gian chạy theo số khách hàng")
-    st.plotly_chart(px.line(bm, x="n", y="runtime_s", color="method", markers=True, log_x=True, log_y=True,
-                            labels={"runtime_s": "giây", "n": "số khách hàng"}), use_container_width=True)
+    fig = px.line(bm, x="n", y="runtime_s", color="method", markers=True, log_x=True, log_y=True,
+                  labels={"runtime_s": "giây", "n": "số khách hàng"})
+    ex = bm[bm.method == "sklearn · exact"].sort_values("n")
+    if len(ex):
+        n0, t0 = float(ex.n.iloc[-1]), float(ex.runtime_s.iloc[-1])
+        ns = [n0, 10000, 30000, 100000]
+        fig.add_scatter(x=ns, y=[t0 * (n / n0) ** 2 for n in ns], mode="lines", line={"dash": "dot", "color": "#aaaaaa"},
+                        name="exact: ước tính O(n²), không chạy")
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption(
+        "Mỗi đường chạy đến n lớn nhất khả thi. **sklearn exact dừng ở 3.000 điểm** vì O(n²): đường chấm là ước tính "
+        "theo n² từ điểm cuối (khoảng 10 phút ở 10.000 điểm, hàng chục giờ ở 100.000), không phải kết quả đo. "
+        "Các đường Barnes-Hut và FFT được chạy đến 100.000 điểm."
+    )
 
     st.subheader("2. Chất lượng bản đồ")
     metric = st.selectbox("Thước đo", ["trustworthiness", "continuity", "knn_preservation", "kmeans_ari_on_map"])
@@ -49,3 +62,26 @@ def render() -> None:
     if (RESULTS / "maps.png").exists():
         st.subheader("4. Bản đồ cạnh nhau")
         st.image(str(RESULTS / "maps.png"))
+
+    _live_demo()
+
+
+def _live_demo() -> None:
+    st.subheader("5. Chạy thử trực tiếp")
+    st.caption("Dữ liệu giả lập 5 cụm, 13 chiều. Dùng thư viện (openTSNE, scikit-learn), 300 vòng lặp.")
+    a, b = st.columns(2)
+    n = a.slider("Số điểm", 500, 5000, 1500, step=500)
+    method = b.selectbox("Phương pháp", ["openTSNE · Barnes-Hut", "openTSNE · FFT", "sklearn · Barnes-Hut"])
+    if st.button("Chạy t-SNE"):
+        import numpy as np
+
+        from models.tsne_benchmark import run_one
+
+        rng = np.random.default_rng(0)
+        k = np.arange(n) % 5
+        X = rng.normal(0, 1, (n, 13)) + k[:, None] * 3.0
+        with st.spinner("Đang chạy..."):
+            r = run_one(X, method, n_iter=300)
+        st.write(f"Thời gian: {r['runtime_s']:.1f} giây")
+        st.plotly_chart(px.scatter(x=r["embedding"][:, 0], y=r["embedding"][:, 1], color=k.astype(str)),
+                        use_container_width=True)

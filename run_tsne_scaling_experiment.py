@@ -30,8 +30,13 @@ def main(quick):
     OUT.mkdir(parents=True, exist_ok=True)
     X, labels = load()
     sizes = (1000, 3000) if quick else (1000, 3000, 10000, 30000, 100000)
-    bm = benchmark(X, labels, sizes=sizes, n_iter=300 if quick else 500); bm.to_csv(OUT / "benchmark.csv", index=False)
-    sw = sweep_params(X, n=2000 if quick else 5000, n_iter=300 if quick else 500); sw.to_csv(OUT / "param_sweep.csv", index=False)
+    old = pd.read_csv(OUT / "benchmark.csv") if (OUT / "benchmark.csv").exists() and not quick else None
+    skip = set() if old is None else set(zip(old["n"], old["method"]))
+    new = benchmark(X, labels, sizes=sizes, n_iter=300 if quick else 500, skip=skip)
+    bm = pd.concat([old, new], ignore_index=True) if old is not None else new
+    bm = bm.sort_values(["method", "n"]).reset_index(drop=True); bm.to_csv(OUT / "benchmark.csv", index=False)
+    if not (OUT / "param_sweep.csv").exists() or quick:
+        sweep_params(X, n=2000 if quick else 5000, n_iter=300 if quick else 500).to_csv(OUT / "param_sweep.csv", index=False)
 
     fig, axs = plt.subplots(1, 3, figsize=(14, 4))
     for m, g in bm.groupby("method"):
