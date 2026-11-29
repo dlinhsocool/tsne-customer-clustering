@@ -11,5 +11,4 @@ openTSNE>=1.0.1      # t-SNE thư viện, dùng để đối chiếu với Custo
 hdbscan>=0.8.38      # chỉ dùng cho chỉ số DBCV
 torch>=2.2.0         # bắt buộc: CustomTSNE (t-SNE viết tay) chạy bằng PyTorch; bản CPU là đủ
 pytest>=8.0.0        # chỉ để chạy tests/
-numba
 matplotlib
