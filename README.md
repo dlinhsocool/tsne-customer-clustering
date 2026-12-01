@@ -6,7 +6,7 @@
 
 ## Project Information
 
-# T-distributed Stochastic Neighbor Embedding (t-SNE)
+**T-distributed Stochastic Neighbor Embedding (t-SNE)**
 **Project:** t-SNE Customer Clustering
 
 ### Team Members
