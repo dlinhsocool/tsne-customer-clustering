@@ -46,7 +46,7 @@ def run_one(X: np.ndarray, method: str, n_iter: int = 500, perplexity: float = 3
     return {"embedding": Y, "runtime_s": time.perf_counter() - t0, "kl": kl}
 
 
-def quality(X, Y, labels=None, n_eval=3000, seed=0) -> dict:
+def quality(X, Y, n_eval=3000, seed=0) -> dict:
     """Chất lượng bản đồ trên mẫu con (các thước đo này tốn O(n²))."""
     idx = np.random.default_rng(seed).choice(len(X), min(n_eval, len(X)), replace=False)
     out = {"trustworthiness": calculate_trustworthiness(X[idx], Y[idx], 10),
@@ -55,7 +55,7 @@ def quality(X, Y, labels=None, n_eval=3000, seed=0) -> dict:
     return out
 
 
-def benchmark(X, labels=None, sizes=(1000, 3000, 10000, 30000, 100000), n_iter=500, seed=0, log=print,
+def benchmark(X, sizes=(1000, 3000, 10000, 30000, 100000), n_iter=500, seed=0, log=print,
               skip=frozenset()) -> pd.DataFrame:
     """Chạy từng (n, phương pháp). `skip` = tập (n, method) đã có kết quả (để chạy bổ sung)."""
     rows = []

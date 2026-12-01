@@ -45,7 +45,7 @@ def render() -> None:
     )
 
     st.subheader("2. Chất lượng bản đồ")
-    metric = st.selectbox("Thước đo", ["trustworthiness", "continuity", "knn_preservation", "kmeans_ari_on_map"])
+    metric = st.selectbox("Thước đo", ["trustworthiness", "continuity", "knn_preservation"])
     st.plotly_chart(px.line(bm.dropna(subset=[metric]), x="n", y=metric, color="method", markers=True, log_x=True),
                     use_container_width=True)
     st.caption("KL của openTSNE và scikit-learn không so sánh trực tiếp được (cách tính khác nhau).")
