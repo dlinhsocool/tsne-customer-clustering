@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from models import evaluation as m_eval
 from utils import interface
 from utils import visualization as viz
 from utils.constants import (
@@ -81,10 +82,40 @@ def _build_representations(
     return reps
 
 
+def _add_dbcv_scores(
+    benchmark_output: dict,
+    representations: dict[str, dict],
+) -> tuple[dict, bool]:
+    """Tính DBCV cho từng cặp (không gian, thuật toán) trong Benchmark."""
+    table = benchmark_output["table"].copy()
+    scores: list[float | None] = []
+    missing_hdbscan = False
+
+    for _, row in table.iterrows():
+        space = row["space"]
+        algorithm = row["algorithm"]
+        X_space = np.asarray(representations[space]["X"])
+        labels = np.asarray(benchmark_output["results"][space][algorithm]["labels"])
+        try:
+            score = m_eval.calculate_dbcv_score(X_space, labels)
+        except ImportError:
+            missing_hdbscan = True
+            scores.extend([None] * (len(table) - len(scores)))
+            break
+        except (ValueError, FloatingPointError):
+            score = None
+        scores.append(score)
+
+    table["dbcv_score"] = scores
+    result = dict(benchmark_output)
+    result["table"] = table
+    return result, missing_hdbscan
+
+
 def _aggregate_seeds(tables: list[pd.DataFrame]) -> pd.DataFrame:
     """Trung bình ± độ lệch chuẩn qua các seed cho từng (không gian, thuật toán)."""
     all_rows = pd.concat([t.assign(_seed=i) for i, t in enumerate(tables)], ignore_index=True)
-    metrics = ["silhouette_original", "davies_bouldin_original", "n_clusters", "noise_ratio", "total_runtime"]
+    metrics = ["dbcv_score", "silhouette_original", "davies_bouldin_original", "n_clusters", "noise_ratio", "total_runtime"]
     for m in metrics:
         all_rows[m] = pd.to_numeric(all_rows[m], errors="coerce")
     grp = all_rows.groupby(["space", "algorithm"], sort=False)[metrics].agg(["mean", "std"])
@@ -255,6 +286,7 @@ def render() -> None:
                 X_original=X_bench,
                 random_state=seed,
             )
+            bench_out, dbcv_missing_hdbscan = _add_dbcv_scores(bench_out, reps_standard)
 
         # Các lần lặp bổ sung của Tab B cũng luôn sử dụng chế độ tiêu chuẩn.
         repeat_tables = [bench_out["table"]]
@@ -280,7 +312,12 @@ def render() -> None:
                         X_original=X_bench,
                         random_state=repeat_seed,
                     )
+                    out_i, repeat_missing_hdbscan = _add_dbcv_scores(out_i, reps_i)
+                    dbcv_missing_hdbscan = dbcv_missing_hdbscan or repeat_missing_hdbscan
                     repeat_tables.append(out_i["table"])
+
+        if dbcv_missing_hdbscan:
+            st.warning("Chưa thể tính DBCV vì thiếu thư viện hdbscan. Cài đặt bằng `pip install hdbscan` để bật chỉ số này.")
 
         # Lưu riêng hai chế độ để Tab A không ảnh hưởng Tab B / Tab C.
         interface.put(SK.BENCHMARK_SAMPLE, {"X": X_bench, "df": df_bench})
@@ -304,6 +341,21 @@ def render() -> None:
     bench_results = interface.get(SK.BENCHMARK_CLUSTER_RESULTS, {})
     bench_sample = interface.get(SK.BENCHMARK_SAMPLE)
     repeat_tables = interface.get(SK.BENCHMARK_REPEATS) or []
+
+    # Tính bổ sung DBCV cho kết quả đang lưu từ phiên chạy trước khi nâng cấp trang.
+    if bench_table is not None and "dbcv_score" not in bench_table.columns:
+        saved_output, dbcv_missing_hdbscan = _add_dbcv_scores(
+            {"table": bench_table, "results": bench_results}, reps
+        )
+        bench_table = saved_output["table"]
+        interface.put(SK.BENCHMARK_CLUSTER_TABLE, bench_table)
+        if dbcv_missing_hdbscan:
+            st.warning("Chưa thể tính DBCV vì thiếu thư viện hdbscan. Cài đặt bằng `pip install hdbscan` để bật chỉ số này.")
+        repeat_tables = [
+            table if "dbcv_score" in table.columns else table.assign(dbcv_score=np.nan)
+            for table in repeat_tables
+        ]
+        interface.put(SK.BENCHMARK_REPEATS, repeat_tables)
 
     if dr_table_standard is None or dr_table_2d is None or bench_table is None:
         st.info("Bấm nút **Chạy cả hai chế độ Benchmark** ở trên để thực hiện thí nghiệm.")
@@ -436,6 +488,7 @@ def render() -> None:
             "davies_bouldin_space": "DB (Space)",
             "silhouette_original": "Silhouette (Original)",
             "davies_bouldin_original": "DB (Original)",
+            "dbcv_score": "DBCV (Space)",
             "note": "Ghi chú",
         })
         fmt_cols = {
@@ -447,10 +500,11 @@ def render() -> None:
             "DB (Space)": "{:.3f}",
             "Silhouette (Original)": "{:.3f}",
             "DB (Original)": "{:.3f}",
+            "DBCV (Space)": "{:.3f}",
         }
         for c in fmt_cols:
             show_b[c] = pd.to_numeric(show_b[c], errors="coerce")
-        main_cols = ["Không gian", "Thuật toán", "Số chiều", "Số cụm", "Silhouette (Original)", "DB (Original)"]
+        main_cols = ["Không gian", "Thuật toán", "Số chiều", "Số cụm", "DBCV (Space)", "Silhouette (Original)", "DB (Original)"]
         rest_cols = [c for c in show_b.columns if c not in main_cols and c != "n_samples"]
         st.dataframe(
             show_b[[c for c in main_cols if c in show_b.columns] + rest_cols].style.format(fmt_cols, na_rep="N/A"),
@@ -475,12 +529,13 @@ def render() -> None:
                 "Số cụm": [_pm(m, sd, 1) for m, sd in zip(agg["n_clusters_mean"], agg["n_clusters_std"])],
                 "Silhouette (Original)": [_pm(m, sd) for m, sd in zip(agg["silhouette_original_mean"], agg["silhouette_original_std"])],
                 "DB (Original)": [_pm(m, sd) for m, sd in zip(agg["davies_bouldin_original_mean"], agg["davies_bouldin_original_std"])],
+                "DBCV (Space)": [_pm(m, sd) for m, sd in zip(agg["dbcv_score_mean"], agg["dbcv_score_std"])],
             })
             st.dataframe(agg_show, hide_index=True, width="stretch")
 
         st.plotly_chart(viz.plot_runtime_comparison(bench_table), width="stretch")
 
-        c_left, c_right = st.columns(2, gap="large")
+        c_left, c_mid, c_right = st.columns(3, gap="large")
         with c_left:
             st.plotly_chart(
                 viz.plot_benchmark_heatmap(
@@ -490,6 +545,18 @@ def render() -> None:
                 ),
                 width="stretch",
             )
+        with c_mid:
+            if bench_table["dbcv_score"].notna().any():
+                st.plotly_chart(
+                    viz.plot_benchmark_heatmap(
+                        bench_table,
+                        metric="dbcv_score",
+                        title="Heatmap DBCV theo không gian & thuật toán (càng cao càng tốt)",
+                    ),
+                    width="stretch",
+                )
+            else:
+                st.info("DBCV chưa có giá trị để hiển thị.")
         with c_right:
             st.plotly_chart(
                 viz.plot_metric_by_space(
@@ -527,11 +594,12 @@ def render() -> None:
         res_item = bench_results[sel_space][sel_algo]
         row_info = bench_table[(bench_table["space"] == sel_space) & (bench_table["algorithm"] == sel_algo)].iloc[0]
 
-        m1, m2, m3, m4 = st.columns(4)
+        m1, m2, m3, m4, m5 = st.columns(5)
         m1.metric("Số cụm", int(res_item["n_clusters"]))
         m2.metric("Tỷ lệ Noise", f"{row_info['noise_ratio'] * 100:.1f}%")
-        m3.metric("Silhouette (Original)", "N/A" if pd.isna(row_info["silhouette_original"]) else f"{row_info['silhouette_original']:.3f}")
-        m4.metric("Tổng thời gian", f"{row_info['total_runtime']:.3f} s")
+        m3.metric("DBCV (Space)", "N/A" if pd.isna(row_info["dbcv_score"]) else f"{row_info['dbcv_score']:.3f}")
+        m4.metric("Silhouette (Original)", "N/A" if pd.isna(row_info["silhouette_original"]) else f"{row_info['silhouette_original']:.3f}")
+        m5.metric("Tổng thời gian", f"{row_info['total_runtime']:.3f} s")
 
         left_v, right_v = st.columns([1, 2], gap="large")
         with left_v:
