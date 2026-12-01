@@ -4,7 +4,7 @@ models/evaluation.py
 Người phụ trách: Duy Lĩnh (đánh giá & benchmark)
 
 Gồm 3 nhóm:
-  1. Clustering Evaluation: Silhouette, Davies-Bouldin, ARI, evaluate_clustering()
+  1. Clustering Evaluation: Silhouette, Davies-Bouldin, evaluate_clustering()
   2. Dimensionality Reduction Evaluation: Trustworthiness, Continuity, k-NN Preservation,
      Spearman, Stability, compare_dimensionality_reduction_method()
   3. Multi-space Benchmark: benchmark_clustering_spaces() (4 không gian x 3 thuật toán = 12 cấu hình)
@@ -23,7 +23,6 @@ from sklearn.cluster import DBSCAN, KMeans
 from sklearn.decomposition import PCA
 from sklearn.manifold import TSNE, trustworthiness
 from sklearn.metrics import (
-    adjusted_rand_score,
     davies_bouldin_score,
     silhouette_score,
 )
@@ -94,13 +93,6 @@ def calculate_davies_bouldin_score(X: np.ndarray, labels: np.ndarray) -> float |
         return None
 
 
-def calculate_ari(labels_true: np.ndarray | None, labels_pred: np.ndarray) -> float | None:
-    """Adjusted Rand Index so với nhãn tham chiếu."""
-    if labels_true is None:
-        return None
-    return float(adjusted_rand_score(np.asarray(labels_true), np.asarray(labels_pred)))
-
-
 def evaluate_clustering(
     X: np.ndarray,
     labels: np.ndarray,
@@ -117,7 +109,6 @@ def evaluate_clustering(
     return {
         "silhouette_score": calculate_silhouette_score(X, labels),
         "davies_bouldin_score": calculate_davies_bouldin_score(X, labels),
-        "ari_score": calculate_ari(labels_true, labels),
         "n_clusters": n_clusters,
         "n_noise": n_noise,
         "noise_ratio": float(n_noise / n) if n > 0 else 0.0,
@@ -287,28 +278,9 @@ def compare_cluster_method(
 
     columns = [
         "algorithm", "n_clusters", "n_noise", "noise_ratio_percent", "dbscan_eps",
-        "dbcv_score", "silhouette_score", "stability_ari",
+        "dbcv_score", "silhouette_score",
         "runtime_seconds", "note",
     ]
-    seeds = list(dict.fromkeys(int(seed) for seed in random_states))
-    stability_labels = {name: [] for name in ("kmeans", "gmm", "dbscan")}
-    stability_note = None
-    if X_input is not None and len(seeds) >= 2:
-        try:
-            for seed in seeds:
-                embedding = _fit_tsne_embedding(X_input, tsne_params, seed)
-                for name in stability_labels:
-                    stability_labels[name].append(
-                        _fit_cluster_labels(embedding, name, default_params[name], seed)
-                    )
-        except (ValueError, FloatingPointError) as exc:
-            stability_note = f"Không tính được stability: {exc}"
-            stability_labels = {name: [] for name in stability_labels}
-    elif X_input is None:
-        stability_note = "Chưa có X_input nên không chạy lại t-SNE để đo stability."
-    else:
-        stability_note = "Cần ít nhất hai random_state để đo stability."
-
     rows = []
     for algorithm in ("kmeans", "gmm", "dbscan"):
         start = time.perf_counter()
@@ -335,18 +307,6 @@ def compare_cluster_method(
             if reason:
                 notes.append(f"Silhouette: {reason}")
 
-        stability = None
-        repeated_labels = stability_labels[algorithm]
-        if len(repeated_labels) >= 2:
-            stability_scores = [
-                adjusted_rand_score(repeated_labels[i], repeated_labels[j])
-                for i in range(len(repeated_labels))
-                for j in range(i + 1, len(repeated_labels))
-            ]
-            stability = float(np.mean(stability_scores)) if stability_scores else None
-        if stability_note:
-            notes.append(stability_note)
-
         actual_eps = None
         if algorithm == "dbscan":
             actual_eps = (
@@ -366,7 +326,6 @@ def compare_cluster_method(
             "dbscan_eps": actual_eps,
             "dbcv_score": dbcv,
             "silhouette_score": silhouette,
-            "stability_ari": stability,
             "runtime_seconds": float(runtime),
             "note": " ".join(notes) if notes else None,
         })
@@ -712,7 +671,6 @@ def benchmark_clustering_spaces(
             hoặc {"dbscan": {"original": {"eps": 1.5}, "pca": {"eps": 1.2}, ...}}.
         X_original: ma trận X_scaled dùng làm mặt bằng chung để tính
             silhouette_original và davies_bouldin_original. Nếu None sẽ lấy từ X_spaces["original"].
-        labels_true: nhãn thật (n,) để tính ARI nếu có.
         random_state: seed cố định.
 
     Returns:
@@ -748,7 +706,7 @@ def benchmark_clustering_spaces(
         "reduction_runtime", "clustering_runtime", "total_runtime",
         "silhouette_space", "davies_bouldin_space",
         "silhouette_original", "davies_bouldin_original",
-        "ari_score", "note",
+        "note",
     ]
     rows: list[dict[str, Any]] = []
     all_results: dict[str, dict[str, dict]] = {}
@@ -786,7 +744,7 @@ def benchmark_clustering_spaces(
             clust_rt = float(res["runtime_seconds"] or 0.0)
             total_rt = float(red_rt + clust_rt)
 
-            eval_space = evaluate_clustering(X_mat, labels, labels_true=labels_true, runtime_seconds=clust_rt)
+            eval_space = evaluate_clustering(X_mat, labels, runtime_seconds=clust_rt)
             if X_orig_arr is not None and len(X_orig_arr) == n_samples:
                 sil_orig = calculate_silhouette_score(X_orig_arr, labels, random_state=random_state)
                 db_orig = calculate_davies_bouldin_score(X_orig_arr, labels)
@@ -815,7 +773,6 @@ def benchmark_clustering_spaces(
                 "davies_bouldin_space": eval_space["davies_bouldin_score"],
                 "silhouette_original": sil_orig,
                 "davies_bouldin_original": db_orig,
-                "ari_score": eval_space["ari_score"],
                 "note": "; ".join(note_parts) if note_parts else None,
             })
 
@@ -836,7 +793,7 @@ def compare_models(
     """Bảng so sánh các thuật toán trên không gian tương ứng của từng kết quả."""
     columns = [
         "algorithm", "n_clusters", "n_noise", "silhouette_score",
-        "davies_bouldin_score", "ari_score", "runtime_seconds",
+        "davies_bouldin_score", "runtime_seconds",
     ]
     space_map = {
         "original": X_scaled,

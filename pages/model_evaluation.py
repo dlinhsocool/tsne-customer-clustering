@@ -84,7 +84,7 @@ def _build_representations(
 def _aggregate_seeds(tables: list[pd.DataFrame]) -> pd.DataFrame:
     """Trung bình ± độ lệch chuẩn qua các seed cho từng (không gian, thuật toán)."""
     all_rows = pd.concat([t.assign(_seed=i) for i, t in enumerate(tables)], ignore_index=True)
-    metrics = ["ari_score", "silhouette_original", "davies_bouldin_original", "n_clusters", "noise_ratio", "total_runtime"]
+    metrics = ["silhouette_original", "davies_bouldin_original", "n_clusters", "noise_ratio", "total_runtime"]
     for m in metrics:
         all_rows[m] = pd.to_numeric(all_rows[m], errors="coerce")
     grp = all_rows.groupby(["space", "algorithm"], sort=False)[metrics].agg(["mean", "std"])
@@ -141,27 +141,12 @@ def render() -> None:
             help="t-SNE/UMAP phụ thuộc seed nên một lần chạy chưa đủ để kết luận. 3 lần trở lên là hợp lý.",
         )
 
-        # Cột nhãn tham chiếu nếu dataset có cột nhãn
-        prep = interface.get(SK.PREP)
-        df_clean_full = prep["df_clean"]
-        label_candidates = [c for c in df_clean_full.columns if c not in prep["feature_columns"]]
-        default_ref_idx = 0
-        for idx_c, cname in enumerate(label_candidates, start=1):
-            if any(h in cname.lower() for h in ("segment", "label", "true", "nhom")):
-                default_ref_idx = idx_c
-                break
-        ref_col = st.selectbox(
-            "Cột nhãn thật để tính ARI (nếu có)",
-            ["Không có"] + label_candidates,
-            index=default_ref_idx,
-        )
 
     if st.button("Chạy cả hai chế độ Benchmark", type="primary"):
         # Xóa kết quả Benchmark cũ trước khi chạy lượt mới.
         interface.reset_from("benchmark")
 
         X_bench, df_bench = _sample_benchmark_data(int(bench_n), seed)
-        labels_true = None if ref_col == "Không có" else df_bench[ref_col].to_numpy()
 
         if X_bench.ndim != 2 or X_bench.shape[1] < 2:
             st.error("Benchmark cần ít nhất 2 đặc trưng sau tiền xử lý.")
@@ -268,7 +253,6 @@ def render() -> None:
                 reps_standard,
                 clustering_params=clust_params,
                 X_original=X_bench,
-                labels_true=labels_true,
                 random_state=seed,
             )
 
@@ -294,7 +278,6 @@ def render() -> None:
                         reps_i,
                         clustering_params=clust_params,
                         X_original=X_bench,
-                        labels_true=labels_true,
                         random_state=repeat_seed,
                     )
                     repeat_tables.append(out_i["table"])
@@ -428,14 +411,12 @@ def render() -> None:
     with tab_b:
         st.subheader("Bảng so sánh 12 cấu hình — chế độ tiêu chuẩn")
         st.caption(
-            "**Cách đọc:** chỉ số chính là **ARI** (so với nhãn thật, nếu có) và **Silhouette / DB (Original)**: "
+            "**Cách đọc:** **Silhouette / DB (Original)**: "
             "nhãn cụm của từng cấu hình được đo lại trên cùng một không gian gốc `X_scaled`, nên so sánh được giữa "
             "các không gian. **Silhouette (Space)** đo trong chính không gian giảm chiều đó nên *không so sánh được*: "
             "embedding 2D luôn gom điểm thành khối nên điểm này cao ngay cả với dữ liệu ngẫu nhiên."
         )
-        if bench_table["ari_score"].isna().all():
-            st.info("Chưa có nhãn thật nên không tính được ARI. Chọn cột nhãn (ví dụ `nhom` của bộ mô phỏng) ở phần cấu hình.")
-        show_b = bench_table.copy()
+        show_b = bench_table.drop(columns=["ari_score"], errors="ignore").copy()
         show_b["space"] = show_b["space"].map(
             {"original": "Original", "pca": "PCA", "umap": "UMAP", "tsne": "t-SNE"}
         ).fillna(show_b["space"])
@@ -455,7 +436,6 @@ def render() -> None:
             "davies_bouldin_space": "DB (Space)",
             "silhouette_original": "Silhouette (Original)",
             "davies_bouldin_original": "DB (Original)",
-            "ari_score": "ARI",
             "note": "Ghi chú",
         })
         fmt_cols = {
@@ -467,11 +447,10 @@ def render() -> None:
             "DB (Space)": "{:.3f}",
             "Silhouette (Original)": "{:.3f}",
             "DB (Original)": "{:.3f}",
-            "ARI": "{:.3f}",
         }
         for c in fmt_cols:
             show_b[c] = pd.to_numeric(show_b[c], errors="coerce")
-        main_cols = ["Không gian", "Thuật toán", "Số chiều", "Số cụm", "ARI", "Silhouette (Original)", "DB (Original)"]
+        main_cols = ["Không gian", "Thuật toán", "Số chiều", "Số cụm", "Silhouette (Original)", "DB (Original)"]
         rest_cols = [c for c in show_b.columns if c not in main_cols and c != "n_samples"]
         st.dataframe(
             show_b[[c for c in main_cols if c in show_b.columns] + rest_cols].style.format(fmt_cols, na_rep="N/A"),
@@ -494,7 +473,6 @@ def render() -> None:
                 "Không gian": agg["space"],
                 "Thuật toán": agg["algorithm"],
                 "Số cụm": [_pm(m, sd, 1) for m, sd in zip(agg["n_clusters_mean"], agg["n_clusters_std"])],
-                "ARI": [_pm(m, sd) for m, sd in zip(agg["ari_score_mean"], agg["ari_score_std"])],
                 "Silhouette (Original)": [_pm(m, sd) for m, sd in zip(agg["silhouette_original_mean"], agg["silhouette_original_std"])],
                 "DB (Original)": [_pm(m, sd) for m, sd in zip(agg["davies_bouldin_original_mean"], agg["davies_bouldin_original_std"])],
             })
@@ -502,17 +480,13 @@ def render() -> None:
 
         st.plotly_chart(viz.plot_runtime_comparison(bench_table), width="stretch")
 
-        has_ari = bench_table["ari_score"].notna().any()
         c_left, c_right = st.columns(2, gap="large")
         with c_left:
             st.plotly_chart(
                 viz.plot_benchmark_heatmap(
                     bench_table,
-                    metric="ari_score" if has_ari else "silhouette_original",
-                    title=(
-                        "Heatmap ARI so với nhãn thật (càng cao càng tốt)"
-                        if has_ari else "Heatmap Silhouette trên dữ liệu gốc (càng cao càng tốt)"
-                    ),
+                    metric="silhouette_original",
+                    title="Heatmap Silhouette trên dữ liệu gốc (càng cao càng tốt)",
                 ),
                 width="stretch",
             )

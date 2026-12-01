@@ -190,7 +190,7 @@ CONTRACT_KEYS: dict[str, list[str]] = {
         "supports_predict", "runtime_seconds", "extra",
     ],
     "evaluate_clustering": [
-        "silhouette_score", "davies_bouldin_score", "ari_score", "n_clusters",
+        "silhouette_score", "davies_bouldin_score", "n_clusters",
         "n_noise", "noise_ratio", "runtime_seconds", "note",
     ],
     "benchmark_clustering_spaces": [
@@ -215,7 +215,7 @@ CONTRACT_COLUMNS: dict[str, list[str]] = {
     "get_explained_variance": ["component", "explained_variance_ratio", "cumulative_variance"],
     "compare_models": [
         "algorithm", "n_clusters", "n_noise", "silhouette_score",
-        "davies_bouldin_score", "ari_score", "runtime_seconds",
+        "davies_bouldin_score", "runtime_seconds",
     ],
     "compare_dimensionality_reduction_method": [
         "method", "n_components", "trustworthiness", "continuity", "knn_preservation",

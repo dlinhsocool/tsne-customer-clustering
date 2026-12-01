@@ -25,7 +25,7 @@ BENCHMARK_REQUIRED_COLS = [
     "reduction_runtime", "clustering_runtime", "total_runtime",
     "silhouette_space", "davies_bouldin_space",
     "silhouette_original", "davies_bouldin_original",
-    "ari_score", "note",
+    "note",
 ]
 
 

@@ -52,11 +52,6 @@ def quality(X, Y, labels=None, n_eval=3000, seed=0) -> dict:
     out = {"trustworthiness": calculate_trustworthiness(X[idx], Y[idx], 10),
            "continuity": calculate_continuity(X[idx], Y[idx], 10),
            "knn_preservation": calculate_knn_preservation(X[idx], Y[idx], 10)}
-    if labels is not None:
-        from sklearn.cluster import KMeans
-        from sklearn.metrics import adjusted_rand_score
-        pred = KMeans(len(np.unique(labels)), n_init=5, random_state=0).fit_predict(Y)
-        out["kmeans_ari_on_map"] = float(adjusted_rand_score(labels, pred))
     return out
 
 
@@ -68,13 +63,13 @@ def benchmark(X, labels=None, sizes=(1000, 3000, 10000, 30000, 100000), n_iter=5
         if n > len(X):
             continue
         idx = np.random.default_rng(seed + n).choice(len(X), n, replace=False)
-        Xs, ls = X[idx], (None if labels is None else labels[idx])
+        Xs = X[idx]
         for m in METHODS:
             if n > MAX_N[m] or (n, m) in skip:
                 continue
             r = run_one(Xs, m, n_iter=n_iter, seed=seed)
             row = {"n": n, "method": m, "runtime_s": r["runtime_s"], "kl": r["kl"],
-                   **quality(Xs, r["embedding"], ls)}
+                   **quality(Xs, r["embedding"])}
             rows.append(row); log(row)
     return pd.DataFrame(rows)
 
