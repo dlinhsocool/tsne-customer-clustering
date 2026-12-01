@@ -12,7 +12,7 @@ env/
 .ipynb_checkpoints/
 .pytest_cache/
 .mypy_cache/
-
+.idea/
 # File cấu hình riêng của IDE (VS Code, PyCharm)
 .vscode/
 .idea/
