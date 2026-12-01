@@ -1,2 +1,24 @@
+# Thư mục biên dịch và cache của Python
 __pycache__/
 *.py[cod]
+*$py.class
+
+# Môi trường ảo (Virtual Environment)
+.venv/
+venv/
+env/
+
+# Cache của các thư viện & công cụ
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+
+# File cấu hình riêng của IDE (VS Code, PyCharm)
+.vscode/
+.idea/
+
+# File hệ điều hành
+.DS_Store
+Thumbs.db
+#log
+logs/
