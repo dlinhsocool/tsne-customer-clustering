@@ -23,4 +23,4 @@
 3. Double-click `run.bat`. The script will detect and install the required drivers and libraries if they are not already available.
 4. Once the setup is complete, the program will start automatically.
 
-> **NOTE:** The hand-written t-SNE implementation is located in `dimensionality_reduction_cpu.py`.
+> **NOTE:** The hand-written t-SNE implementation is located in `models/dimensionality_reduction_cpu.py`.
