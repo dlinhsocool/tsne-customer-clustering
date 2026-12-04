@@ -535,37 +535,40 @@ def render() -> None:
 
         st.plotly_chart(viz.plot_runtime_comparison(bench_table), width="stretch")
 
-        c_left, c_mid, c_right = st.columns(3, gap="large")
+        c_left, c_right = st.columns(2, gap="large")
         with c_left:
             st.plotly_chart(
                 viz.plot_benchmark_heatmap(
                     bench_table,
                     metric="silhouette_original",
-                    title="Heatmap Silhouette trên dữ liệu gốc (càng cao càng tốt)",
+                    title="Silhouette trên dữ liệu gốc (càng cao càng tốt)",
                 ),
                 width="stretch",
+                theme=None,
             )
-        with c_mid:
+        with c_right:
             if bench_table["dbcv_score"].notna().any():
                 st.plotly_chart(
                     viz.plot_benchmark_heatmap(
                         bench_table,
                         metric="dbcv_score",
-                        title="Heatmap DBCV theo không gian & thuật toán (càng cao càng tốt)",
+                        title="DBCV theo không gian & thuật toán (càng cao càng tốt)",
                     ),
                     width="stretch",
+                    theme=None,
                 )
             else:
                 st.info("DBCV chưa có giá trị để hiển thị.")
-        with c_right:
-            st.plotly_chart(
-                viz.plot_metric_by_space(
-                    bench_table,
-                    metric="silhouette_original",
-                    title="Silhouette (Original) theo không gian & thuật toán",
-                ),
-                width="stretch",
-            )
+
+        st.plotly_chart(
+            viz.plot_metric_by_space(
+                bench_table,
+                metric="silhouette_original",
+                title="So sánh Silhouette (Original) giữa các thuật toán trên từng không gian",
+            ),
+            width="stretch",
+            theme=None,
+        )
 
     # -----------------------------------------------------------------------
     # TAB C: VISUALIZATION TỪNG CẤU HÌNH

@@ -5,6 +5,8 @@ Các hàm vẽ biểu đồ Plotly. Mỗi hàm nhận dữ liệu và TRẢ VỀ
 """
 from __future__ import annotations
 
+import textwrap
+
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -13,7 +15,7 @@ from plotly.subplots import make_subplots
 
 from utils.constants import ALGORITHMS, NEW_POINT_COLOR, NOISE_COLOR, NOISE_LABEL, PALETTE
 
-_FONT = dict(family="sans-serif", size=14, color="#1F1F1F")
+_FONT = dict(family="sans-serif", size=13, color="#1F1F1F")
 _SPACE_NAMES = {
     "original": "Original (X_scaled)",
     "pca": "PCA",
@@ -22,15 +24,27 @@ _SPACE_NAMES = {
 }
 
 
-def _style(fig: go.Figure, height: int = 480, title: str | None = None) -> go.Figure:
+def _style(fig: go.Figure, height: int = 440, title: str | None = None, wrap_width: int = 0) -> go.Figure:
+    wrapped = "<br>".join(textwrap.wrap(title, width=wrap_width)) if (title and wrap_width > 0) else title
+    lines = wrapped.count("<br>") + 1 if wrapped else 0
     fig.update_layout(
         template="plotly_white",
         height=height,
         font=_FONT,
-        title=dict(text=title, x=0, font=dict(size=18)) if title else None,
-        margin=dict(l=12, r=12, t=44 if title else 16, b=12),
+        title=dict(
+            text=wrapped,
+            x=0,
+            xanchor="left",
+            y=0.98,
+            yanchor="top",
+            pad=dict(t=2, b=6),
+            font=dict(size=15 if wrap_width > 0 else 16),
+        ) if wrapped else None,
+        margin=dict(l=12, r=12, t=(26 + 22 * lines) if wrapped else 16, b=12),
         legend=dict(title=None),
     )
+    fig.update_xaxes(automargin=True)
+    fig.update_yaxes(automargin=True)
     return fig
 
 
@@ -275,7 +289,7 @@ def plot_benchmark_heatmap(
     title: str = "Heatmap chất lượng (4 không gian × 3 thuật toán)",
     color_scale: str = "Viridis",
 ) -> go.Figure:
-    """Heatmap ma trận 4 không gian x 3 thuật toán."""
+    """Heatmap ma trận 4 không gian x 3 thuật toán với các ô hình vuông."""
     piv = bench_df.pivot(index="space", columns="algorithm", values=metric)
     space_order = [s for s in ("original", "pca", "umap", "tsne") if s in piv.index]
     algo_order = [a for a in ("kmeans", "gmm", "dbscan") if a in piv.columns]
@@ -286,10 +300,18 @@ def plot_benchmark_heatmap(
         piv.astype(float),
         text_auto=".3f",
         color_continuous_scale=color_scale,
-        aspect="auto",
+        aspect="equal",
     )
-    fig.update_layout(xaxis_title="Thuật toán", yaxis_title="Không gian dữ liệu")
-    return _style(fig, 360, title)
+    fig.update_traces(textfont=dict(size=13), xgap=2, ygap=2)
+    fig.update_layout(
+        xaxis_title="Thuật toán",
+        yaxis_title="Không gian dữ liệu",
+        coloraxis_colorbar=dict(thickness=13, len=0.78),
+    )
+    fig = _style(fig, 390, title)
+    fig.update_yaxes(scaleanchor="x", scaleratio=1, constrain="domain")
+    fig.update_xaxes(constrain="domain")
+    return fig
 
 
 def plot_metric_by_space(
@@ -298,6 +320,11 @@ def plot_metric_by_space(
     title: str = "So sánh chỉ số theo không gian dữ liệu",
 ) -> go.Figure:
     """Grouped bar chart so sánh chỉ số giữa các thuật toán trên 4 không gian."""
+    y_labels = {
+        "silhouette_original": "Silhouette (Original)",
+        "davies_bouldin_original": "Davies-Bouldin (Original)",
+        "dbcv_score": "DBCV (Space)",
+    }
     d = bench_df.copy()
     d["Không gian"] = d["space"].map(_SPACE_NAMES).fillna(d["space"])
     d["Thuật toán"] = d["algorithm"].map(ALGORITHMS).fillna(d["algorithm"])
@@ -306,8 +333,24 @@ def plot_metric_by_space(
         d, x="Không gian", y=metric, color="Thuật toán", barmode="group",
         color_discrete_sequence=PALETTE, text_auto=".3f",
     )
-    fig.update_layout(xaxis_title=None, yaxis_title=metric)
-    return _style(fig, 380, title)
+    fig.update_traces(textposition="outside", textfont=dict(size=12))
+    fig = _style(fig, 410, title)
+    fig.update_layout(
+        xaxis_title=None,
+        yaxis_title=y_labels.get(metric, metric),
+        bargap=0.22,
+        bargroupgap=0.06,
+        margin=dict(l=12, r=12, t=78, b=12),
+        legend=dict(
+            title=None,
+            orientation="h",
+            yanchor="bottom",
+            y=1.04,
+            xanchor="left",
+            x=0,
+        ),
+    )
+    return fig
 
 
 def plot_radar(norm_df: pd.DataFrame, names: dict[int, str] | None = None) -> go.Figure:
