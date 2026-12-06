@@ -1,5 +1,5 @@
-**University:** University of Information Technology - Vietnam National University of Ho Chi Minh City  
-**Faculty:** Faculty of Computer Science  
+#### University of Information Technology - Vietnam National University of Ho Chi Minh City
+#### Faculty of Computer Science
 **Subject:** CS115 - Maths for Computer Science  
 **Class:** CS115.R11  
 **Lecturer:** PhD. Duong Viet Hang

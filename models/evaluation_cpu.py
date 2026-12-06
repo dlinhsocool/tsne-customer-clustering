@@ -129,28 +129,6 @@ def _validate_matrix(X: np.ndarray, name: str = "X") -> np.ndarray:
     return X
 
 
-def calculate_dbcv_score(
-    X: np.ndarray,
-    labels: np.ndarray,
-    metric: str = "euclidean",
-) -> float | None:
-    """Tính Density-Based Clustering Validation (DBCV), giữ nguyên nhãn noise -1."""
-    X = _validate_matrix(X)
-    labels = np.asarray(labels)
-    if labels.ndim != 1 or len(labels) != len(X):
-        raise ValueError("labels phải là mảng 1 chiều và có cùng số dòng với X.")
-    ok, _ = is_computable(labels)
-    if not ok:
-        return None
-    try:
-        from hdbscan.validity import validity_index
-    except ImportError as exc:
-        raise ImportError(
-            "Chưa có thư viện hdbscan để tính DBCV. Hãy cài bằng `pip install hdbscan`."
-        ) from exc
-    score = float(validity_index(X, labels.astype(int), metric=metric))
-    return score if np.isfinite(score) else None
-
 
 def calculate_noise_ratio(labels: np.ndarray) -> float:
     """Tỷ lệ noise theo phần trăm (0–100)."""
@@ -277,9 +255,8 @@ def compare_cluster_method(
         default_params["dbscan"]["min_samples"] = min(5, len(X_tsne))
 
     columns = [
-        "algorithm", "n_clusters", "n_noise", "noise_ratio_percent", "dbscan_eps",
-        "dbcv_score", "silhouette_score",
-        "runtime_seconds", "note",
+        "algorithm", "k_requested", "n_clusters", "n_noise", "noise_ratio_percent",
+        "dbscan_eps", "silhouette_score", "runtime_seconds", "note",
     ]
     rows = []
     for algorithm in ("kmeans", "gmm", "dbscan"):
@@ -289,14 +266,6 @@ def compare_cluster_method(
         )
         runtime = time.perf_counter() - start
         notes = []
-        try:
-            dbcv = calculate_dbcv_score(X_tsne, labels)
-        except ImportError as exc:
-            dbcv = None
-            notes.append(str(exc))
-        except (ValueError, FloatingPointError) as exc:
-            dbcv = None
-            notes.append(f"Không tính được DBCV: {exc}")
 
         silhouette = calculate_silhouette_score(
             X_tsne, labels, sample_size=silhouette_sample_size,
@@ -318,13 +287,18 @@ def compare_cluster_method(
                 else float(default_params[algorithm]["eps"])
             )
 
+        requested_k = (
+            default_params[algorithm].get("n_clusters") if algorithm == "kmeans"
+            else default_params[algorithm].get("n_components") if algorithm == "gmm"
+            else None
+        )
         rows.append({
             "algorithm": algorithm,
+            "k_requested": None if requested_k is None else int(requested_k),
             "n_clusters": calculate_n_clusters(labels),
             "n_noise": int(np.sum(labels == NOISE_LABEL)),
             "noise_ratio_percent": calculate_noise_ratio(labels),
             "dbscan_eps": actual_eps,
-            "dbcv_score": dbcv,
             "silhouette_score": silhouette,
             "runtime_seconds": float(runtime),
             "note": " ".join(notes) if notes else None,
@@ -701,7 +675,7 @@ def benchmark_clustering_spaces(
         X_orig_arr = None
 
     columns = [
-        "space", "algorithm", "n_samples", "n_features",
+        "space", "algorithm", "k_requested", "n_samples", "n_features",
         "n_clusters", "n_noise", "noise_ratio",
         "reduction_runtime", "clustering_runtime", "total_runtime",
         "silhouette_space", "davies_bouldin_space",
@@ -758,9 +732,15 @@ def benchmark_clustering_spaces(
             if algo == "dbscan":
                 note_parts.append(f"eps={res['params']['eps']:.3f}")
 
+            requested_k = (
+                algo_cfg.get("n_clusters") if algo == "kmeans"
+                else algo_cfg.get("n_components") if algo == "gmm"
+                else None
+            )
             rows.append({
                 "space": space,
                 "algorithm": algo,
+                "k_requested": None if requested_k is None else int(requested_k),
                 "n_samples": int(n_samples),
                 "n_features": int(n_features),
                 "n_clusters": int(eval_space["n_clusters"]),

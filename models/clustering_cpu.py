@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 from sklearn.cluster import DBSCAN, KMeans
 from sklearn.mixture import GaussianMixture
+from sklearn.metrics import davies_bouldin_score, silhouette_score
 from sklearn.neighbors import NearestNeighbors
 
 from utils.constants import (
@@ -206,3 +207,116 @@ def run_dbscan(
         probabilities=None,
         extra={"core_sample_indices": model.core_sample_indices_},
     )
+
+
+def scan_k_range(
+    X: np.ndarray,
+    algorithm: str,
+    k_values,
+    params: dict | None = None,
+    random_state: int = RANDOM_STATE,
+    silhouette_sample_size: int | None = 10000,
+) -> dict:
+    """Thử lần lượt từng K và trả về các chỉ số để chọn K.
+
+    K-Means được đề xuất theo Silhouette cao nhất; GMM theo BIC thấp nhất.
+    Davies-Bouldin, Inertia/AIC và thời gian chạy được trả về để đối chiếu.
+    """
+    if algorithm not in ("kmeans", "gmm"):
+        raise ValueError("scan_k_range chỉ hỗ trợ 'kmeans' và 'gmm'.")
+
+    X_arr = np.asarray(X, dtype=np.float64)
+    if X_arr.ndim != 2 or X_arr.shape[0] < 3 or X_arr.shape[1] < 1:
+        raise ValueError("X phải có ít nhất 3 mẫu và 1 đặc trưng để quét K.")
+    if not np.isfinite(X_arr).all():
+        raise ValueError("X chứa NaN hoặc Inf.")
+
+    ks = sorted({int(k) for k in k_values})
+    if not ks:
+        raise ValueError("k_values không được để trống.")
+    if any(k < 2 or k >= len(X_arr) for k in ks):
+        raise ValueError("Mỗi K phải nằm trong [2, n_samples - 1].")
+
+    config = dict(params or {})
+    config.pop("n_clusters" if algorithm == "kmeans" else "n_components", None)
+    config.pop("random_state", None)
+    rows = []
+
+    for k in ks:
+        row = {
+            "k": int(k),
+            "n_clusters": None,
+            "silhouette_score": None,
+            "davies_bouldin_score": None,
+            "inertia": None,
+            "bic": None,
+            "aic": None,
+            "runtime_seconds": None,
+            "error": None,
+        }
+        try:
+            if algorithm == "kmeans":
+                result = run_kmeans(
+                    X_arr, n_clusters=k, random_state=int(random_state), **config
+                )
+            else:
+                result = run_gmm(
+                    X_arr, n_components=k, random_state=int(random_state), **config
+                )
+
+            labels = np.asarray(result["labels"], dtype=int)
+            unique = np.unique(labels)
+            row["n_clusters"] = int(len(unique))
+            row["runtime_seconds"] = float(result["runtime_seconds"] or 0.0)
+            extra = result.get("extra", {})
+            row["inertia"] = extra.get("inertia")
+            row["bic"] = extra.get("bic")
+            row["aic"] = extra.get("aic")
+
+            if 2 <= len(unique) < len(labels):
+                try:
+                    if silhouette_sample_size and len(labels) > int(silhouette_sample_size):
+                        row["silhouette_score"] = float(silhouette_score(
+                            X_arr, labels, sample_size=int(silhouette_sample_size),
+                            random_state=int(random_state),
+                        ))
+                    else:
+                        row["silhouette_score"] = float(silhouette_score(X_arr, labels))
+                except (ValueError, FloatingPointError):
+                    row["silhouette_score"] = None
+                try:
+                    row["davies_bouldin_score"] = float(davies_bouldin_score(X_arr, labels))
+                except (ValueError, FloatingPointError):
+                    row["davies_bouldin_score"] = None
+        except Exception as exc:  # noqa: BLE001 - lưu lỗi riêng cho K này, tiếp tục các K còn lại
+            row["error"] = f"{type(exc).__name__}: {exc}"
+        rows.append(row)
+
+    successful = [r for r in rows if r["error"] is None]
+    if algorithm == "gmm":
+        scored = [r for r in successful if r["bic"] is not None and np.isfinite(r["bic"])]
+        criterion = "BIC thấp nhất"
+        best = min(scored, key=lambda r: r["bic"]) if scored else None
+    else:
+        scored = [
+            r for r in successful
+            if r["silhouette_score"] is not None and np.isfinite(r["silhouette_score"])
+        ]
+        criterion = "Silhouette cao nhất"
+        best = max(scored, key=lambda r: r["silhouette_score"]) if scored else None
+
+    if best is None:
+        scored = [
+            r for r in successful
+            if r["silhouette_score"] is not None and np.isfinite(r["silhouette_score"])
+        ]
+        best = max(scored, key=lambda r: r["silhouette_score"]) if scored else None
+        criterion = "Silhouette cao nhất (dự phòng)"
+
+    return {
+        "algorithm": algorithm,
+        "metrics": rows,
+        "best_k": None if best is None else int(best["k"]),
+        "recommendation_metric": criterion,
+    }
+
