@@ -24,3 +24,5 @@
 4. Once the setup is complete, the program will start automatically.
 
 > **NOTE:** The hand-written t-SNE implementation is located in `models/dimensionality_reduction_cpu.py`.
+
+**Slides:** https://canva.link/v5br7pifa7uqtfm
