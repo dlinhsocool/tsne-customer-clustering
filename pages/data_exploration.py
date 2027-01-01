@@ -75,7 +75,7 @@ def render() -> None:
     c1, c2, c3 = st.columns([3, 1, 2])
     with c1:
         upload = st.file_uploader(
-            "Tải file CSV thô (ví dụ: synthetic_customers_20cols.csv hoặc customers_simulated_5groups.csv)",
+            "Tải file CSV thô (ví dụ: synthetic_customers_11cols.csv)",
             type=["csv"],
             help="Tải file THÔ (có cột ngày). Không tải customers_scaled.csv / customers_clean.csv: app sẽ chuẩn hóa lại lần nữa.",
         )
@@ -85,8 +85,8 @@ def render() -> None:
         st.write("")
         st.write("")
         use_sample = st.button(
-            "Dùng bộ mô phỏng 5 nhóm (có nhãn)", width="stretch",
-            help="Nạp Data/simulated/customers_simulated_5groups.csv: 4.000 hồ sơ, 5 nhóm thiết kế, cột `nhom` là nhãn thật để tính ARI.",
+            "Dùng dữ liệu của đồ án", width="stretch",
+            help="Nạp data/raw/synthetic_customers_11cols.csv (dữ liệu tổng hợp, 100.000 dòng, không có nhãn nhóm).",
         )
 
     if upload is not None:
@@ -109,10 +109,7 @@ def render() -> None:
     df = interface.get(SK.RAW_DF)
     if df is None:
         st.info(
-            "Tải file CSV thô hoặc bấm 'Dùng bộ mô phỏng 5 nhóm' để bắt đầu.\n\n"
-            "- **Bộ mô phỏng 5 nhóm**: có cụm thật và nhãn `nhom`, dùng để chứng minh giảm chiều (ARI).\n"
-            "- **File 20 cột (100.000 dòng)**: dữ liệu ngẫu nhiên độc lập, không có cụm thật; dùng làm đối chứng "
-            "'không có cấu trúc' và để thử tải."
+            "Tải file CSV thô hoặc bấm 'Dùng dữ liệu của đồ án' để bắt đầu."
         )
         return
 

@@ -15,7 +15,7 @@ def render() -> None:
         """
         **Câu hỏi nghiên cứu.** Khi dữ liệu khách hàng có nhiều chiều (trong đó có chiều nhiễu), giảm chiều bằng
         **t-SNE** (so với **PCA**, **UMAP** và dữ liệu gốc) có giúp K-Means, GMM, DBSCAN tìm đúng nhóm khách hàng hơn không?
-        Đo bằng **ARI so với nhóm thật** trên bộ mô phỏng 5 nhóm, và silhouette đo lại trên không gian gốc để so sánh công bằng.
+        Dữ liệu không có nhãn nhóm thật, nên đo bằng silhouette trên không gian gốc và mức bảo toàn láng giềng.
         """
     )
     st.markdown(
@@ -34,7 +34,7 @@ def render() -> None:
         )
         st.code(
             """
-CSV thô (20 cột hoặc bộ mô phỏng 5 nhóm)
+CSV thô (synthetic_customers_11cols.csv)
    │
    ▼
 Preprocessing (ngày -> recency_days với ngày tham chiếu cố định,

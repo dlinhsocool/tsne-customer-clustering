@@ -10,11 +10,11 @@ Gradient KL có lực hút (P thưa, rẻ) và lực đẩy (n² cặp, đắt).
 - **Exact** (scikit-learn `exact`): O(n²), dùng làm mốc.
 
 ## Thiết kế thí nghiệm
-Dữ liệu: 13 đặc trưng chuẩn hóa của bộ mô phỏng 100k. Cùng số vòng lặp (500), perplexity 30, seed 0.
+Dữ liệu: 13 đặc trưng chuẩn hóa từ `data/raw/synthetic_customers_11cols.csv` (dữ liệu tổng hợp, 100.000 dòng). Cùng số vòng lặp (500), perplexity 30, seed 0.
 Các phương pháp Barnes-Hut và FFT chạy đến 100.000 điểm. scikit-learn exact chỉ chạy đến 3.000 điểm vì O(n²) (ước tính khoảng 10 phút ở 10.000 điểm); biểu đồ vẽ thêm đường chấm ước tính theo n², không phải số đo.
-Thước đo: thời gian, Trustworthiness, Continuity, kNN preservation (trên mẫu 3.000 điểm), ARI của K-Means trên bản đồ.
+Thước đo: thời gian, Trustworthiness, Continuity, kNN preservation (trên mẫu 3.000 điểm).
 
 ## Lưu ý
 - KL của openTSNE và scikit-learn không so sánh trực tiếp.
 - Chỉ một seed, nên chênh lệch nhỏ chưa đủ kết luận.
-- Thời gian phụ thuộc máy (thí nghiệm chạy trên 2 nhân CPU).
+- Thời gian phụ thuộc máy.

@@ -68,7 +68,7 @@ def render() -> None:
 
 def _live_demo() -> None:
     st.subheader("5. Chạy thử trực tiếp")
-    st.caption("Dữ liệu giả lập 5 cụm, 13 chiều. Dùng thư viện (openTSNE, scikit-learn), 300 vòng lặp.")
+    st.caption("Mẫu ngẫu nhiên từ dữ liệu của đồ án. Dùng thư viện (openTSNE, scikit-learn), 300 vòng lặp.")
     a, b = st.columns(2)
     n = a.slider("Số điểm", 500, 5000, 1500, step=500)
     method = b.selectbox("Phương pháp", ["openTSNE · Barnes-Hut", "openTSNE · FFT", "sklearn · Barnes-Hut"])
@@ -77,11 +77,15 @@ def _live_demo() -> None:
 
         from models.tsne_benchmark import run_one
 
-        rng = np.random.default_rng(0)
-        k = np.arange(n) % 5
-        X = rng.normal(0, 1, (n, 13)) + k[:, None] * 3.0
+        from models.data_processing import preprocess_data, scale_data
+        from utils.constants import RECOMMENDED_FEATURES
+        from utils.interface import load_sample_dataset
+
+        prep = preprocess_data(load_sample_dataset(), feature_columns=list(RECOMMENDED_FEATURES),
+                               sample_size=n, drop_duplicates=False)
+        X = np.asarray(scale_data(prep["X"])["X_scaled"], float)
         with st.spinner("Đang chạy..."):
             r = run_one(X, method, n_iter=300)
         st.write(f"Thời gian: {r['runtime_s']:.1f} giây")
-        st.plotly_chart(px.scatter(x=r["embedding"][:, 0], y=r["embedding"][:, 1], color=k.astype(str)),
+        st.plotly_chart(px.scatter(x=r["embedding"][:, 0], y=r["embedding"][:, 1]),
                         use_container_width=True)

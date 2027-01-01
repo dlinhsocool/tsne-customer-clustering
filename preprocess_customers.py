@@ -1,12 +1,12 @@
 """
 preprocess_customers.py
 =======================
-Sinh các file bàn giao trong Data/processed từ file thô 20 cột, bằng ĐÚNG hàm mà ứng dụng dùng
+Sinh các file bàn giao trong data/processed từ file thô 11 cột, bằng ĐÚNG hàm mà ứng dụng dùng
 (models/data_processing.py) để notebook, script và app cho cùng một kết quả.
 
 Chạy từ thư mục gốc dự án:
     python preprocess_customers.py
-    python preprocess_customers.py --raw Data/raw/synthetic_customers_20cols.csv --out Data/processed
+    python preprocess_customers.py --raw data/raw/synthetic_customers_11cols.csv --out data/processed
 
 Đầu ra:
     customers_clean.csv   record_id + cột tra cứu (thang đo gốc) + recency_days, n_orders
@@ -86,7 +86,7 @@ def main(raw_path: Path, out_dir: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--raw", type=Path, default=ROOT / "Data" / "raw" / "synthetic_customers_20cols.csv")
-    parser.add_argument("--out", type=Path, default=ROOT / "Data" / "processed")
+    parser.add_argument("--raw", type=Path, default=ROOT / "data" / "raw" / "synthetic_customers_11cols.csv")
+    parser.add_argument("--out", type=Path, default=ROOT / "data" / "processed")
     args = parser.parse_args()
     main(args.raw, args.out)

@@ -6,6 +6,8 @@ Phiên bản hợp đồng: 2.0
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import copy
 import traceback
 from typing import Any, Callable
@@ -290,8 +292,9 @@ def transform_new_customer(*a: Any, **k: Any) -> dict:
 
 
 def load_sample_dataset() -> pd.DataFrame:
-    """Dữ liệu mẫu GIẢ LẬP để thử giao diện (không phải dữ liệu của đồ án)."""
-    return mock.generate_sample_dataset(random_state=get(SK.RANDOM_STATE, RANDOM_STATE))
+    """Bộ dữ liệu duy nhất của đồ án (dữ liệu tổng hợp, 100.000 dòng)."""
+    path = Path(__file__).resolve().parents[1] / "data" / "raw" / "synthetic_customers_11cols.csv"
+    return pd.read_csv(path)
 
 
 # ---------------------------------------------------------------------------
