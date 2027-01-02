@@ -72,7 +72,7 @@ def _build_role_table(val: dict) -> pd.DataFrame:
 def render() -> None:
     st.title("Data Exploration")
 
-    c1, c2, c3 = st.columns([3, 1, 2])
+    c1, c2 = st.columns([3, 1])
     with c1:
         upload = st.file_uploader(
             "Tải file CSV thô (ví dụ: synthetic_customers_11cols.csv)",
@@ -81,13 +81,6 @@ def render() -> None:
         )
     with c2:
         sep = st.selectbox("Ký tự phân tách", [",", ";", "\t", "|"], format_func=lambda s: {"\t": "Tab"}.get(s, s))
-    with c3:
-        st.write("")
-        st.write("")
-        use_sample = st.button(
-            "Dùng dữ liệu của đồ án", width="stretch",
-            help="Nạp data/raw/synthetic_customers_11cols.csv (dữ liệu tổng hợp, 100.000 dòng, không có nhãn nhóm).",
-        )
 
     if upload is not None:
         sig = (upload.name, upload.size, sep)
@@ -98,19 +91,10 @@ def render() -> None:
             except Exception as exc:
                 st.error(f"Không đọc được file: {exc}")
                 return
-    elif use_sample:
-        interface.reset_from("data")
-        df = interface.load_sample_dataset()
-        interface.put(SK.RAW_DF, df)
-        interface.put(SK.IS_SAMPLE, True)
-        interface.put(SK.UPLOAD_SIG, None)
-        interface.put(SK.VALIDATION, interface.validate_dataset(df))
 
     df = interface.get(SK.RAW_DF)
     if df is None:
-        st.info(
-            "Tải file CSV thô hoặc bấm 'Dùng dữ liệu của đồ án' để bắt đầu."
-        )
+        st.info("Tải file CSV thô để bắt đầu.")
         return
 
     val = interface.get(SK.VALIDATION)
