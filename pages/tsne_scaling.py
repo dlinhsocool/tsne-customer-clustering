@@ -19,8 +19,8 @@ def render() -> None:
     st.title("Mở rộng: so sánh các cài đặt t-SNE")
     st.markdown(
         "t-SNE chính xác tốn **O(n²)**. Thư viện có hai cách xấp xỉ: **Barnes-Hut** (quadtree, O(n log n)) và "
-        "**FFT** (nội suy lưới + FFT, gần O(n)). Trang này so sánh openTSNE (BH, FFT) và scikit-learn "
-        "(Barnes-Hut, exact) trên cùng dữ liệu. t-SNE viết tay của đồ án (`CustomTSNE`) vẫn là bản mặc định."
+        "**FFT** (nội suy lưới + FFT, gần O(n)). Trang này so sánh openTSNE Barnes-Hut và FFT "
+        "trên cùng dữ liệu. t-SNE viết tay của đồ án (`CustomTSNE`) vẫn là bản mặc định."
     )
     bm, sw = _csv("benchmark.csv"), _csv("param_sweep.csv")
     if bm is None:
@@ -38,11 +38,7 @@ def render() -> None:
         fig.add_scatter(x=ns, y=[t0 * (n / n0) ** 2 for n in ns], mode="lines", line={"dash": "dot", "color": "#aaaaaa"},
                         name="exact: ước tính O(n²), không chạy")
     st.plotly_chart(fig, use_container_width=True)
-    st.caption(
-        "Mỗi đường chạy đến n lớn nhất khả thi. **sklearn exact dừng ở 3.000 điểm** vì O(n²): đường chấm là ước tính "
-        "theo n² từ điểm cuối (khoảng 10 phút ở 10.000 điểm, hàng chục giờ ở 100.000), không phải kết quả đo. "
-        "Các đường Barnes-Hut và FFT được chạy đến 100.000 điểm."
-    )
+    st.caption("Barnes-Hut và FFT chạy trên cùng dữ liệu, đến 100.000 điểm. t-SNE exact O(n²) không được đo.")
 
     st.subheader("2. Chất lượng bản đồ")
     metric = st.selectbox("Thước đo", ["trustworthiness", "continuity", "knn_preservation"])

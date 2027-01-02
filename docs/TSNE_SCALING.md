@@ -11,7 +11,7 @@ Gradient KL có lực hút (P thưa, rẻ) và lực đẩy (n² cặp, đắt).
 
 ## Thiết kế thí nghiệm
 Dữ liệu: 13 đặc trưng chuẩn hóa từ `data/raw/synthetic_customers_11cols.csv` (dữ liệu tổng hợp, 100.000 dòng). Cùng số vòng lặp (500), perplexity 30, seed 0.
-Các phương pháp Barnes-Hut và FFT chạy đến 100.000 điểm. scikit-learn exact chỉ chạy đến 3.000 điểm vì O(n²) (ước tính khoảng 10 phút ở 10.000 điểm); biểu đồ vẽ thêm đường chấm ước tính theo n², không phải số đo.
+Chỉ so sánh openTSNE Barnes-Hut và openTSNE FFT, ở n = 1.000 đến 100.000. t-SNE exact không được đo.
 Thước đo: thời gian, Trustworthiness, Continuity, kNN preservation (trên mẫu 3.000 điểm).
 
 ## Lưu ý

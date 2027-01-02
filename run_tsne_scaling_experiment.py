@@ -29,9 +29,11 @@ def load():
 def main(quick):
     OUT.mkdir(parents=True, exist_ok=True)
     X = load()
-    sizes = (1000, 3000) if quick else (1000, 3000, 10000, 30000, 100000)
+    sizes = (1000, 3000) if quick else (1000, 3000, 10000, 20000, 30000, 100000)
     old = pd.read_csv(OUT / "benchmark.csv") if (OUT / "benchmark.csv").exists() and not quick else None
     skip = set() if old is None else set(zip(old["n"], old["method"]))
+    # chỉ so sánh Barnes-Hut với FFT (cùng thư viện openTSNE); bỏ các cài đặt scikit-learn
+    skip |= {(n, m) for n in sizes for m in ("sklearn · Barnes-Hut", "sklearn · exact")}
     new = benchmark(X, sizes=sizes, n_iter=300 if quick else 500, skip=skip)
     bm = pd.concat([old, new], ignore_index=True) if old is not None else new
     bm = bm.sort_values(["method", "n"]).reset_index(drop=True); bm.to_csv(OUT / "benchmark.csv", index=False)
@@ -52,8 +54,8 @@ def main(quick):
     idx = np.random.default_rng(1).choice(len(X), n_map, replace=False)
     # Bộ dữ liệu không có nhãn thật: tô màu theo cụm K-Means (K=5) trên dữ liệu gốc, chỉ để minh họa
     labels = KMeans(5, n_init=10, random_state=0).fit_predict(X[idx])
-    names = ["openTSNE · Barnes-Hut", "openTSNE · FFT", "sklearn · Barnes-Hut"]
-    fig, axs = plt.subplots(1, 3, figsize=(14, 4.5))
+    names = ["openTSNE · Barnes-Hut", "openTSNE · FFT"]
+    fig, axs = plt.subplots(1, 2, figsize=(10, 4.5))
     for a, m in zip(axs, names):
         r = run_one(X[idx], m, n_iter=300 if quick else 500)
         a.scatter(*r["embedding"].T, c=labels, s=2, cmap="tab10"); a.axis("off")
